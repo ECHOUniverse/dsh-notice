@@ -22,7 +22,7 @@ macOS system notifications for DeepSeek Harness desktop: when an agent **reaches
 | Item | Requirement |
 |---|---|
 | OS | macOS (system Notification Center) |
-| DSH | desktop `>=0.2.1-rc.1 <0.3.0-0`; verified against `0.2.2-rc.2` |
+| DSH | desktop `>=0.2.1-rc.1 <0.4.0-0`; verified against `0.2.2-rc.2` |
 | Install target | The `desktop` profile; delivery runs in the desktop app's renderer process |
 | Development | Node.js ^22.19.0 \|\| >=24, pnpm |
 

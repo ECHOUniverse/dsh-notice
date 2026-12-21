@@ -21,7 +21,7 @@ test('package manifest declares both halves and the DSH ranges', async () => {
   assert.equal(pkg.exports['./cordis.patch.yml'], './cordis.patch.yml')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
-  assert.equal(pkg.engines.dsh, '>=0.2.1-rc.1 <0.3.0-0')
+  assert.equal(pkg.engines.dsh, '>=0.2.1-rc.1 <0.4.0-0')
   assert.ok(pkg.scripts.build.includes('build-client.mjs'))
 })
 
