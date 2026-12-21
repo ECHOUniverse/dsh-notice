@@ -4,7 +4,7 @@
 
 `@hanxu131/dsh-notice` 是 DeepSeek Harness 桌面版的 macOS 系统通知插件：agent 最终完成、向你提问、请求工具权限或运行失败时，通过系统通知中心提醒你；点击通知可以回到对应会话。插件装进 DSH 的 `desktop` profile，通知由 Electron 渲染进程以 DeepSeek Harness 的 bundle 身份投递，因此在通知中心里发送者显示为 DeepSeek Harness。
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4B6EF5)
 
@@ -184,4 +184,4 @@ docs/           规格、ADR、研究记录
 
 ## License
 
-MIT，见 [LICENSE](LICENSE)。
+MITNC-1.0，见 [LICENSE](LICENSE)。

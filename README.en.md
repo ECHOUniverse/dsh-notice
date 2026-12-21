@@ -4,7 +4,7 @@ English | [简体中文](README.md)
 
 macOS system notifications for DeepSeek Harness desktop: when an agent **reaches final completion**, **asks a question**, **requests tool approval**, or **fails**, a Notification Center banner tells you. The plugin installs into the DSH `desktop` profile and delivers through the app's own bundle, so banners are attributed to DeepSeek Harness. Clicking one opens the session it came from.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 ![DeepSeek Harness](https://img.shields.io/badge/DeepSeek%20Harness-0.2.x-4B6EF5)
 
@@ -188,4 +188,4 @@ Issues and pull requests are welcome at <https://github.com/ECHOUniverse/dsh-not
 
 ## License
 
-[MIT](LICENSE)
+[MITNC-1.0](LICENSE)
