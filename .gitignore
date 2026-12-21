@@ -7,3 +7,5 @@ lib/
 *.log
 package-lock.json
 .tmp/
+.scratch/
+prototype/
