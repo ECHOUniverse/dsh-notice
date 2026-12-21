@@ -86,6 +86,34 @@ export const BASELINE_MODULES = new Set([
 /** Load `src/client.js` into a fresh VM context and return its module exports. */
 export function loadClient() {
   const source = fs.readFileSync(CLIENT_SOURCE, 'utf8')
+  const windowListeners = new Map()
+  const documentListeners = new Map()
+  const documentState = { focused: false, visibilityState: 'visible' }
+  const addListener = (registry, type, listener) => {
+    if (!registry.has(type)) registry.set(type, new Set())
+    registry.get(type).add(listener)
+  }
+  const removeListener = (registry, type, listener) => {
+    const listeners = registry.get(type)
+    if (listeners !== undefined) listeners.delete(listener)
+  }
+  const fakeDocument = {
+    hasFocus() {
+      return documentState.focused
+    },
+    addEventListener(type, listener) {
+      addListener(documentListeners, type, listener)
+    },
+    removeEventListener(type, listener) {
+      removeListener(documentListeners, type, listener)
+    },
+  }
+  Object.defineProperty(fakeDocument, 'visibilityState', {
+    enumerable: true,
+    get() {
+      return documentState.visibilityState
+    },
+  })
   const window = {
     __ModuleLoader__: {
       load(config) {
@@ -97,12 +125,18 @@ export function loadClient() {
     focus() {
       window.focusCount += 1
     },
+    addEventListener(type, listener) {
+      addListener(windowListeners, type, listener)
+    },
+    removeEventListener(type, listener) {
+      removeListener(windowListeners, type, listener)
+    },
   }
   const sandbox = {
     window,
     console,
     Notification: FakeNotification,
-    document: undefined,
+    document: fakeDocument,
     Symbol,
     Map,
     Set,
@@ -174,7 +208,31 @@ export function loadClient() {
     if (modules[name] === undefined) throw new Error(`unexpected require: ${name}`)
     return modules[name]
   })
-  return { id: captured.id, module, sandbox, window, requested, modules, advance }
+  const dispatch = (registry, type) => {
+    const listeners = registry.get(type)
+    if (listeners === undefined) return
+    ;[...listeners].forEach((listener) => listener())
+  }
+  const listenerCount = (registry, type) => {
+    const listeners = registry.get(type)
+    return listeners === undefined ? 0 : listeners.size
+  }
+  return {
+    id: captured.id,
+    module,
+    sandbox,
+    window,
+    requested,
+    modules,
+    advance,
+    documentState,
+    dispatchWindowEvent: (type) => dispatch(windowListeners, type),
+    dispatchDocumentEvent: (type) => dispatch(documentListeners, type),
+    windowListenerCount: (type) => listenerCount(windowListeners, type),
+    documentListenerCount: (type) => listenerCount(documentListeners, type),
+    /** Number of virtual timers still pending (read-only leak check). */
+    pendingTimerCount: () => timers.size,
+  }
 }
 
 /** Translate from a registered dictionary, mirroring the locale service's lookup. */
@@ -206,6 +264,7 @@ export function createHarness(options = {}) {
     ids: options.ids === undefined ? undefined : [...options.ids],
     projections: { ...(options.projections || {}) },
     lang: options.locale || 'zh',
+    phase: options.listPhase === undefined ? 'ready' : options.listPhase,
   }
   const handlers = new Map()
   const dicts = new Map()
@@ -317,25 +376,38 @@ export function createHarness(options = {}) {
         return () => handlers.delete(event)
       },
     },
-    sessions: {
-      list: {
-        getSnapshot() {
-          return {
-            ids: state.ids === undefined ? Object.keys(state.summaries) : [...state.ids],
-            byId: state.summaries,
-            phase: 'ready',
-            projectionsBySession: state.projections,
+    sessions:
+      options.listAvailable === false
+        ? {
+            list: undefined,
+            scopeOf(subject) {
+              return subject && subject.__sessionId
+            },
           }
-        },
-        subscribe(listener) {
-          summaryListeners.add(listener)
-          return () => summaryListeners.delete(listener)
-        },
-      },
-      scopeOf(subject) {
-        return subject && subject.__sessionId
-      },
-    },
+        : {
+            list: {
+              getSnapshot() {
+                if (options.listSnapshotThrows === true) throw new Error('session list snapshot unavailable')
+                return {
+                  ids: state.ids === undefined ? Object.keys(state.summaries) : [...state.ids],
+                  byId: state.summaries,
+                  phase: state.phase,
+                  projectionsBySession: state.projections,
+                }
+              },
+              ...(options.listSubscribeAvailable === false
+                ? {}
+                : {
+                    subscribe(listener) {
+                      summaryListeners.add(listener)
+                      return () => summaryListeners.delete(listener)
+                    },
+                  }),
+            },
+            scopeOf(subject) {
+              return subject && subject.__sessionId
+            },
+          },
     configForms: {
       get() {
         if (!configFormAvailable) throw new Error('config form is not served in this fixture')
@@ -462,9 +534,62 @@ export function createHarness(options = {}) {
       loaded.advance(ms)
     },
     focusDocument(focused) {
-      loaded.sandbox.document = focused
-        ? { hasFocus: () => true, addEventListener() {}, removeEventListener() {} }
-        : undefined
+      loaded.documentState.focused = focused === true
+    },
+    /** Set `document.visibilityState` without firing an event. */
+    setVisibilityState(next) {
+      loaded.documentState.visibilityState = next
+    },
+    /** Fire the registered window `focus` listeners with current flags. */
+    fireWindowFocus() {
+      loaded.dispatchWindowEvent('focus')
+    },
+    /** Fire the registered document `visibilitychange` listeners with current flags. */
+    fireVisibilityChange() {
+      loaded.dispatchDocumentEvent('visibilitychange')
+    },
+    /** Simulate returning to a visible, focused window (focus + visibility events). */
+    activateForeground() {
+      loaded.documentState.focused = true
+      loaded.documentState.visibilityState = 'visible'
+      loaded.dispatchWindowEvent('focus')
+      loaded.dispatchDocumentEvent('visibilitychange')
+    },
+    /**
+     * Replace rows' `retainedBy.mainView` retention and notify list listeners,
+     * like a main-view navigation in the real list store. `retained` maps a
+     * session id to its `mainView` count; every other row loses retention.
+     */
+    setMainRetained(retained) {
+      const next = {}
+      for (const [sessionId, row] of Object.entries(state.summaries)) {
+        const copy = { ...row }
+        if (retained !== undefined && retained !== null && Object.prototype.hasOwnProperty.call(retained, sessionId)) {
+          copy.retainedBy = { mainView: retained[sessionId] }
+        } else {
+          copy.retainedBy = { mainView: 0 }
+        }
+        next[sessionId] = copy
+      }
+      this.setSummaries(next)
+    },
+    /** Listener counts, for asserting complete teardown. */
+    windowListenerCount(type) {
+      return loaded.windowListenerCount(type)
+    },
+    documentListenerCount(type) {
+      return loaded.documentListenerCount(type)
+    },
+    listListenerCount() {
+      return summaryListeners.size
+    },
+    /** Number of virtual timers still pending, for leak assertions. */
+    pendingTimerCount() {
+      return loaded.pendingTimerCount()
+    },
+    /** Change the session-list snapshot phase without notifying listeners. */
+    setListPhase(next) {
+      state.phase = next
     },
     /** Dispose the plugin the way Cordis teardown would. */
     dispose() {

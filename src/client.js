@@ -30,6 +30,8 @@ window.__ModuleLoader__.load({
 		var HEADLINE_LIMIT = 120;
 		/** Upper bound on live notification objects kept strongly referenced. */
 		var MAX_LIVE_NOTIFICATIONS = 50;
+		/** Short merge window coordinating a foreground activation with a click. */
+		var FOCUS_CLEAR_MS = 100;
 
 		//#region locales
 		/** Simplified Chinese copy: the source of truth for the key set. */
@@ -461,6 +463,21 @@ window.__ModuleLoader__.load({
 		var subagentSessions = new Set();
 		/** Last pending-interaction key already announced, per session (dedupe across status snapshots). */
 		var announcedPending = new Map();
+		/** Pending generic foreground-clear timer, coalescing focus/visibility/list events. */
+		var focusClearTimer = undefined;
+		/** Virtual-clock deadline until which a click owns the foreground activation. */
+		var clickTakeoverUntil = 0;
+		/** Last confirmed main-view root id (baseline for dual-retention transients). */
+		var lastMainRootId = undefined;
+		/**
+		 * Set by the focus-clear disposer (and until the first init completes its
+		 * baseline read); handlers and timers return early while true.
+		 */
+		var focusDisposed = true;
+		/** Registered window focus handler (stable reference for removal). */
+		var focusWindowHandler = undefined;
+		/** Registered document visibility handler (stable reference for removal). */
+		var focusVisibilityHandler = undefined;
 
 		/** Close one live notification by key and drop every reference. */
 		function closeLive(key) {
@@ -479,6 +496,41 @@ window.__ModuleLoader__.load({
 			var keys = [];
 			live.forEach(function (entry, key) {
 				if (entry.sessionId === sessionId) keys.push(key);
+			});
+			for (var index = 0; index < keys.length; index += 1) closeLive(keys[index]);
+		}
+
+		/**
+		 * Close every live notification belonging to one root session.
+		 * Matching is authoritative in this order: an exact session-id match
+		 * always counts; otherwise, when the entry's session currently
+		 * resolves to a root, only that current root counts (a reparented
+		 * session has moved groups, and its creation-time saved root must not
+		 * resurrect the old grouping). Only when no current root can be
+		 * resolved — e.g. a removal deleted the root's or an intermediate's
+		 * metadata — do the creation-time saved root or a parent chain that
+		 * still reaches the target prove the grouping. Unknown attribution
+		 * only ever matches its exact id; nothing is guessed from id shapes.
+		 * Test notifications live outside `live` and are never touched here.
+		 *
+		 * @param rootId - root session identity.
+		 */
+		function closeRootSession(rootId) {
+			if (typeof rootId !== 'string' || rootId === '') return;
+			var keys = [];
+			live.forEach(function (entry, key) {
+				if (entry.sessionId === rootId) {
+					keys.push(key);
+					return;
+				}
+				var currentRootId = resolveRootId(entry.sessionId);
+				if (currentRootId !== undefined) {
+					if (currentRootId === rootId) keys.push(key);
+					return;
+				}
+				if (entry.rootId === rootId || resolvesThroughParents(entry.sessionId, rootId)) {
+					keys.push(key);
+				}
 			});
 			for (var index = 0; index < keys.length; index += 1) closeLive(keys[index]);
 		}
@@ -527,16 +579,28 @@ window.__ModuleLoader__.load({
 			try {
 				var notification = new Notification(copy.title, { body: copy.body, silent: silent });
 				var key = nextLiveKey += 1;
-				live.set(key, { notification: notification, sessionId: sessionId });
+				// Save the safely resolved root at creation time: later metadata
+				// deletion (removal events) must not orphan provably same-root
+				// notifications. When no root can be proven, save the exact id.
+				var savedRootId = resolveRootId(sessionId);
+				if (savedRootId === undefined) savedRootId = sessionId;
+				live.set(key, { notification: notification, sessionId: sessionId, rootId: savedRootId });
 				notification.onclick = function () {
-					// Navigation is best-effort: focus and close happen either way.
+					// The click owns this foreground activation: claim it before
+					// navigation/focus can raise generic foreground events, then
+					// close only this notification's root session. Navigation is
+					// best-effort: focus and close happen either way, and a failed
+					// navigation never falls through to clearing the session
+					// that happens to stay on screen.
+					var clickRootId = claimForegroundClick(sessionId, savedRootId);
 					navigateToSession(ctx, sessionId);
 					try {
 						window.focus();
 					} catch (error) {
 						// Focus is best-effort.
 					}
-					closeLive(key);
+					if (typeof clickRootId === 'string' && clickRootId !== '') closeRootSession(clickRootId);
+					if (live.has(key)) closeLive(key);
 				};
 				notification.onclose = function () {
 					live.delete(key);
@@ -1085,6 +1149,9 @@ window.__ModuleLoader__.load({
 				seedRunningRoots();
 				if (!wasReady || merged.metadataChanged) reResolveCycles(ctx, t, merged.runningChanged);
 				else if (merged.runningChanged.size > 0) evaluateAllCycles(ctx, t, merged.runningChanged);
+				// The one shared list subscription also drives foreground
+				// clearing, after the snapshot was merged successfully.
+				handleFocusListChange(ctx);
 			} catch (error) {
 				console.warn('[dsh-notice] session list update failed', error);
 			}
@@ -1473,6 +1540,329 @@ window.__ModuleLoader__.load({
 		}
 		//#endregion
 
+		//#region foreground clear
+		/**
+		 * Resolve a session to its root using normalized metadata, walking up
+		 * through subagent and side children. Missing metadata, a missing
+		 * parent, or a cycle yields `undefined` (no confident root).
+		 *
+		 * @param sessionId - session identity.
+		 * @returns the root id, or undefined when unresolvable.
+		 */
+		function resolveRootId(sessionId) {
+			if (typeof sessionId !== 'string' || sessionId === '') return undefined;
+			var current = sessionId;
+			var visited = new Set();
+			var steps = 0;
+			while (typeof current === 'string' && current !== '') {
+				if (visited.has(current)) return undefined;
+				visited.add(current);
+				var meta = sessionMeta.get(current);
+				if (meta === undefined) return undefined;
+				if (meta.origin !== 'subagent' && meta.origin !== 'side') return current;
+				if (typeof meta.parentId !== 'string' || meta.parentId === '') return undefined;
+				if (steps >= TREE_DEPTH_LIMIT) return undefined;
+				steps += 1;
+				current = meta.parentId;
+			}
+			return undefined;
+		}
+
+		/**
+		 * Whether walking subagent/side parents from a session reaches the
+		 * target root id. The target itself needs no metadata, so the chain
+		 * still proves grouping after the root's own metadata was deleted.
+		 * Any missing link, non-child node short of the target, or cycle
+		 * fails closed.
+		 *
+		 * @param sessionId - session identity to walk from.
+		 * @param targetRootId - root id to reach.
+		 * @returns true only when the parent chain provably reaches the target.
+		 */
+		function resolvesThroughParents(sessionId, targetRootId) {
+			if (typeof targetRootId !== 'string' || targetRootId === '') return false;
+			var current = sessionId;
+			var visited = new Set();
+			var steps = 0;
+			while (typeof current === 'string' && current !== '') {
+				if (current === targetRootId) return true;
+				if (visited.has(current)) return false;
+				visited.add(current);
+				var meta = sessionMeta.get(current);
+				if (meta === undefined) return false;
+				if (meta.origin !== 'subagent' && meta.origin !== 'side') return false;
+				if (typeof meta.parentId !== 'string' || meta.parentId === '') return false;
+				if (steps >= TREE_DEPTH_LIMIT) return false;
+				steps += 1;
+				current = meta.parentId;
+			}
+			return false;
+		}
+
+		/**
+		 * Whether the document is both visible and focused. Automatic clearing
+		 * requires both, so a programmatic switch while the app is in the
+		 * background never clears anything.
+		 *
+		 * @returns true only for `visibilityState === 'visible'` and focus.
+		 */
+		function isVisibleAndFocused() {
+			try {
+				if (typeof document === 'undefined' || document === null) return false;
+				if (document.visibilityState !== 'visible') return false;
+				if (typeof document.hasFocus !== 'function') return false;
+				return document.hasFocus() === true;
+			} catch (error) {
+				return false;
+			}
+		}
+
+		/**
+		 * Resolve one retained session with a plain `byId` row map, walking up
+		 * through subagent/side parents. Falls back to normalized metadata
+		 * when the row map cannot settle the chain.
+		 *
+		 * @param sessionId - session identity.
+		 * @param byId - list rows keyed by session id.
+		 * @returns the root id, or undefined when unresolvable.
+		 */
+		function resolveRootWithRows(sessionId, byId) {
+			var current = sessionId;
+			var visited = new Set();
+			var steps = 0;
+			while (typeof current === 'string' && current !== '') {
+				if (visited.has(current)) return resolveRootId(sessionId);
+				visited.add(current);
+				var row = byId[current];
+				if (row === undefined || row === null || typeof row !== 'object') return resolveRootId(sessionId);
+				if (row.origin !== 'subagent' && row.origin !== 'side') return current;
+				if (typeof row.parentId !== 'string' || row.parentId === '') return resolveRootId(sessionId);
+				if (steps >= TREE_DEPTH_LIMIT) return undefined;
+				steps += 1;
+				current = row.parentId;
+			}
+			return undefined;
+		}
+
+		/**
+		 * Read the distinct root ids currently retained by the main view.
+		 * A row counts when `(retainedBy?.mainView ?? 0) > 0`. The snapshot
+		 * goes through {@link readListSnapshot}, so the same readiness rules
+		 * apply: a non-ready phase, a missing `ids` baseline, or an unshaped
+		 * snapshot returns `undefined` and callers degrade to a no-op instead
+		 * of reading possibly stale retention.
+		 *
+		 * @param ctx - client plugin context.
+		 * @returns `{ retained, roots, unresolved }`, or undefined.
+		 */
+		function readMainViewRoots(ctx) {
+			try {
+				var snapshot = readListSnapshot(ctx);
+				if (snapshot === undefined) return undefined;
+				var byId = snapshot.byId;
+				var roots = [];
+				var unresolved = false;
+				var retained = false;
+				var keys = Object.keys(byId);
+				for (var index = 0; index < keys.length; index += 1) {
+					var row = byId[keys[index]];
+					if (row === undefined || row === null || typeof row !== 'object') continue;
+					var retainedBy = row.retainedBy;
+					if (retainedBy === undefined || retainedBy === null || typeof retainedBy !== 'object') continue;
+					var mainView = retainedBy.mainView;
+					if (!(mainView === true || (typeof mainView === 'number' && mainView > 0))) continue;
+					retained = true;
+					var sessionId = typeof row.id === 'string' && row.id !== '' ? row.id : keys[index];
+					var rootId = resolveRootWithRows(sessionId, byId);
+					if (rootId === undefined || rootId === '') {
+						unresolved = true;
+						continue;
+					}
+					if (roots.indexOf(rootId) === -1) roots.push(rootId);
+				}
+				return { retained: retained, roots: roots, unresolved: unresolved };
+			} catch (error) {
+				return undefined;
+			}
+		}
+
+		/**
+		 * The main-view root to act on, updating the baseline. During a
+		 * navigation transient where two roots are retained at once, the
+		 * previously confirmed root stays selected while it is still held;
+		 * a genuinely ambiguous snapshot confirms nothing.
+		 *
+		 * @param ctx - client plugin context.
+		 * @returns the confirmed root id, or undefined.
+		 */
+		function computeMainRootId(ctx) {
+			var info = readMainViewRoots(ctx);
+			if (info === undefined) return undefined;
+			if (!info.retained) {
+				lastMainRootId = undefined;
+				return undefined;
+			}
+			if (info.roots.length === 1 && !info.unresolved) {
+				lastMainRootId = info.roots[0];
+				return lastMainRootId;
+			}
+			if (lastMainRootId !== undefined && info.roots.indexOf(lastMainRootId) !== -1) {
+				return lastMainRootId;
+			}
+			return undefined;
+		}
+
+		/**
+		 * Schedule the generic foreground clear. Repeated focus / visibility /
+		 * list events coalesce into one ~100 ms timer, and a click that already
+		 * claimed this activation suppresses the generic clear entirely. The
+		 * timer captures no root: at expiry it re-reads the main view and
+		 * clears only the root current at that moment (nothing when there is
+		 * no current root).
+		 *
+		 * @param ctx - client plugin context.
+		 */
+		function scheduleForegroundClear(ctx) {
+			if (focusDisposed) return;
+			try {
+				if (!isVisibleAndFocused()) return;
+				if (Date.now() < clickTakeoverUntil) return;
+				if (focusClearTimer !== undefined) return;
+				focusClearTimer = setTimeout(function () {
+					focusClearTimer = undefined;
+					if (focusDisposed) return;
+					try {
+						if (Date.now() < clickTakeoverUntil) return;
+						if (!isVisibleAndFocused()) return;
+					} catch (error) {
+						return;
+					}
+					var rootId = computeMainRootId(ctx);
+					if (typeof rootId !== 'string' || rootId === '') return;
+					closeRootSession(rootId);
+				}, FOCUS_CLEAR_MS);
+			} catch (error) {
+				console.warn('[dsh-notice] foreground clear scheduling failed', error);
+			}
+		}
+
+		/**
+		 * Claim a foreground activation for a notification click: cancel any
+		 * pending generic clear and suppress generic clears for the merge
+		 * window, whichever of focus/click arrived first.
+		 *
+		 * @param sessionId - session carried by the clicked notification.
+		 * @param savedRootId - root saved on the live entry at creation time.
+		 * @returns the clicked notification's root id.
+		 */
+		function claimForegroundClick(sessionId, savedRootId) {
+			var rootId = resolveRootId(sessionId);
+			if (rootId === undefined && typeof savedRootId === 'string' && savedRootId !== '') rootId = savedRootId;
+			if (rootId === undefined && typeof sessionId === 'string' && sessionId !== '') rootId = sessionId;
+			if (focusDisposed) return rootId;
+			if (focusClearTimer !== undefined) {
+				try {
+					clearTimeout(focusClearTimer);
+				} catch (error) {
+					// The timer may already have fired.
+				}
+				focusClearTimer = undefined;
+			}
+			clickTakeoverUntil = Date.now() + FOCUS_CLEAR_MS;
+			return rootId;
+		}
+
+		/** Follow list changes: entering a new main-view root while foregrounded clears that root. */
+		function handleFocusListChange(ctx) {
+			if (focusDisposed) return;
+			try {
+				var previous = lastMainRootId;
+				var candidate = computeMainRootId(ctx);
+				if (candidate !== undefined && candidate !== previous) scheduleForegroundClear(ctx);
+			} catch (error) {
+				console.warn('[dsh-notice] foreground list handler failed', error);
+			}
+		}
+
+		/** Tear down every focus-clear listener, timer, and piece of state. */
+		function teardownFocusClear() {
+			focusDisposed = true;
+			if (focusClearTimer !== undefined) {
+				try {
+					clearTimeout(focusClearTimer);
+				} catch (error) {
+					// The timer may already have fired.
+				}
+				focusClearTimer = undefined;
+			}
+			clickTakeoverUntil = 0;
+			lastMainRootId = undefined;
+			try {
+				if (typeof window !== 'undefined' && window !== null && typeof window.removeEventListener === 'function' && focusWindowHandler !== undefined) {
+					window.removeEventListener('focus', focusWindowHandler);
+				}
+			} catch (error) {
+				// Removal is best-effort.
+			}
+			focusWindowHandler = undefined;
+			try {
+				if (typeof document !== 'undefined' && document !== null && typeof document.removeEventListener === 'function' && focusVisibilityHandler !== undefined) {
+					document.removeEventListener('visibilitychange', focusVisibilityHandler);
+				}
+			} catch (error) {
+				// Removal is best-effort.
+			}
+			focusVisibilityHandler = undefined;
+		}
+
+		/**
+		 * Initialize foreground clearing: read the main-view baseline first
+		 * (mounting alone must never clear, and the shared list subscription
+		 * may already be live), then follow focus and visibility changes.
+		 * List changes arrive through the single existing subscription in
+		 * {@link handleListSnapshot}; this layer adds none. A repeated init
+		 * tears the previous registration down first so handlers never leak.
+		 *
+		 * @param ctx - client plugin context.
+		 * @returns the disposer removing every listener and timer.
+		 */
+		function initFocusClear(ctx) {
+			if (focusWindowHandler !== undefined || focusVisibilityHandler !== undefined || focusClearTimer !== undefined) {
+				teardownFocusClear();
+			}
+			focusDisposed = true;
+			clickTakeoverUntil = 0;
+			lastMainRootId = undefined;
+			try {
+				computeMainRootId(ctx);
+			} catch (error) {
+				console.warn('[dsh-notice] main-view baseline failed', error);
+			}
+			focusDisposed = false;
+			focusWindowHandler = function () {
+				scheduleForegroundClear(ctx);
+			};
+			focusVisibilityHandler = function () {
+				scheduleForegroundClear(ctx);
+			};
+			try {
+				if (typeof window !== 'undefined' && window !== null && typeof window.addEventListener === 'function') {
+					window.addEventListener('focus', focusWindowHandler);
+				}
+			} catch (error) {
+				console.warn('[dsh-notice] window focus listener failed', error);
+			}
+			try {
+				if (typeof document !== 'undefined' && document !== null && typeof document.addEventListener === 'function') {
+					document.addEventListener('visibilitychange', focusVisibilityHandler);
+				}
+			} catch (error) {
+				console.warn('[dsh-notice] visibility listener failed', error);
+			}
+			return teardownFocusClear;
+		}
+		//#endregion
+
 		//#region settings page
 		/** Raw React element factory: this bundle never uses JSX (ADR 0002). */
 		var h = React.createElement;
@@ -1570,6 +1960,10 @@ window.__ModuleLoader__.load({
 				});
 				testNotifications.add(notification);
 				notification.onclick = function () {
+					// A test click owns this foreground activation too (with no
+					// root of its own): claim first so the focus it causes does
+					// not generically clear the session currently on screen.
+					claimForegroundClick(undefined, undefined);
 					try {
 						window.focus();
 					} catch (error) {
@@ -1964,6 +2358,10 @@ window.__ModuleLoader__.load({
 			ctx.effect(function () {
 				return initCompletion(ctx, t);
 			}, 'notice: completion tracking');
+
+			ctx.effect(function () {
+				return initFocusClear(ctx);
+			}, 'notice: foreground clear');
 
 			ctx.effect(function () {
 				return ctx.remote.$on('api-session/status', function (sessionId, running) {

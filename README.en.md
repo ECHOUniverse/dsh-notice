@@ -14,6 +14,7 @@ macOS system notifications for DeepSeek Harness desktop: when an agent **reaches
 - "Final completion" is aggregated over the root session and all observable local subagents, plus a 2-second quiet window, so a session whose subtasks are still running does not produce a false completion.
 - Clicking a notification returns to the matching session. When navigation is unavailable it degrades silently to bringing the window forward, with no error dialog.
 - Suppression: no notification while the DSH window has focus; subagent sessions never notify on their own; a session keeps at most one notification, which can be replaced.
+- Foreground clearing: returning to a visible, focused window — or switching to a session inside the app — automatically closes that session's notifications and leaves every other session alone.
 - Redacted by default: bodies never contain prompt text, model output fragments, or full commands.
 - Eight settings take effect as soon as they are saved, with no restart; the settings page can send a test notification and report the notification permission state.
 
@@ -97,9 +98,18 @@ A click always does three things, in this order:
 
 1. Call `ctx.uiWorkspace.openSession(sessionId)` with the session id carried by the notification, switching the current window's main view to that session.
 2. Call `window.focus()` to bring the window forward.
-3. Close the notification.
+3. Close every notification belonging to the clicked notification's root session (subagent and `side` child sessions belong to their root).
 
-Degradation is silent: if the navigation service is unavailable, the session is archived, or the session no longer exists, step 1 is skipped, steps 2 and 3 still run, and only `console.warn` is logged, with no error dialog. The settings page's test notification has no session, so clicking it performs steps 2 and 3 only.
+Degradation is silent: if the navigation service is unavailable, the session is archived, or the session no longer exists, step 1 is skipped, steps 2 and 3 still run, and only `console.warn` is logged, with no error dialog. Even when navigation fails, only the clicked notification's own session is closed — the session currently on screen is never cleared as a side effect. The settings page's test notification has no session, so clicking it performs steps 2 and 3 only.
+
+## Foreground clearing
+
+- Returning from the background (window visible and focused), or switching to a session in the main view inside the app, automatically closes that root session's current notifications; other sessions' notifications stay.
+- Subagent and `side` child sessions are attributed to their root; a missing or cyclic parent chain is treated conservatively and clears nothing rather than guessing.
+- With no current session (home, settings, and similar pages) nothing happens, and a programmatic switch while the app is in the background never clears — the window must actually be visible and focused.
+- A click and the resulting focus are coordinated through a short ~100 ms merge window: whichever arrives first, the click wins and only its own session is cleared; without a click, the automatic clearing above runs instead. Repeated focus/switch events do not repeat the action. At expiry the window clears only whichever session is current at that moment: viewing A then switching to B inside the window clears only B, and switching to no session clears nothing.
+- The settings page's test notification never takes part in automatic clearing; clicking it likewise claims that foreground activation and closes only the test notification itself, sparing the current session.
+- Only notifications sent during the current run are cleared. After a full app restart or plugin reload, stale notifications left in Notification Center are not auto-cleared (and clicking them does not call back into the plugin either; see Known limitations).
 
 ## Known limitations
 
@@ -110,6 +120,7 @@ Degradation is silent: if the navigation service is unavailable, the session is 
 - A session exposes a single pending interaction at a time, its highest priority (`plan-review` > `question` / `approval`), so other concurrent interactions do not each get a notification.
 - Clicking a notification while the window is hidden or minimized may not restore it: the plugin has renderer-process privileges only and no IPC to show or restore a window.
 - After the app has fully quit, old notifications still sitting in Notification Center do not call back into the plugin.
+- Automatic clearing only covers notifications from the current run: after an app restart or plugin reload, stale notifications in Notification Center are not auto-cleared and must be dismissed manually.
 - Navigation does not scroll or expand the sidebar to the session, and does not wait for session history to load, so a brief loading state is expected right after switching.
 - The plugin depends on a DSH version range, and the published npm version may lag behind the repository.
 
@@ -164,7 +175,7 @@ Issues and pull requests are welcome at <https://github.com/ECHOUniverse/dsh-not
 ## Manual acceptance
 
 <details>
-<summary>Checklist for a real desktop install (17 checks)</summary>
+<summary>Checklist for a real desktop install (19 checks)</summary>
 
 1. After restarting the app, `@hanxu131/dsh-notice` appears on the Plugins page and the bundle has not failed to activate.
 2. On the bundle page, the title, toggles, description, and `notice` row list are still present, and the eight fields, the test button, and the permission status line are visible between the description and the row list.
@@ -183,6 +194,8 @@ Issues and pull requests are welcome at <https://github.com/ECHOUniverse/dsh-not
 15. Clicking **Send test notification** on the settings page only brings the window forward and does not switch the main view.
 16. With the main session finished and a local subagent still running, no completion notification is produced; once everything finishes, exactly one is.
 17. When a local subagent is waiting on a question or approval, no completion notification is produced for the parent session, and the subagent's own question or approval is not notified separately.
+18. With the window unfocused, let two sessions each produce a notification, then return to the foreground on one of them: that session's notification is cleared and the other stays; on the home/settings page both stay.
+19. Click session A's notification with navigation failing (archived or unavailable): only A's notifications close, and the session currently on screen is unaffected.
 
 </details>
 
