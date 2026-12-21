@@ -25,6 +25,21 @@ test('package manifest declares both halves and the DSH ranges', async () => {
   assert.ok(pkg.scripts.build.includes('build-client.mjs'))
 })
 
+test('README visual assets are present and shipped', async () => {
+  const pkg = await readJson('package.json')
+  assert.ok(pkg.files.includes('assets/readme'), 'README assets must be included in the published package')
+
+  const expectedAssets = {
+    'README.md': 'assets/readme/notification-preview.zh.svg',
+    'README.en.md': 'assets/readme/notification-preview.en.svg',
+  }
+  for (const [readmePath, assetPath] of Object.entries(expectedAssets)) {
+    const readme = await read(readmePath)
+    assert.ok(readme.includes(assetPath), `${readmePath} must reference ${assetPath}`)
+    assert.ok((await read(assetPath)).includes('<svg'), `${assetPath} must exist`)
+  }
+})
+
 test('host half exports name/inject/Config/apply with eight volatile fields', async () => {
   const module = await import(new URL('lib/index.js', root))
   assert.equal(module.name, 'notice')
