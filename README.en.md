@@ -5,7 +5,7 @@ English | [简体中文](README.md)
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 ![DeepSeek Harness](https://img.shields.io/badge/DSH-%5E0.4.0--alpha.1-4B6EF5)
-![npm 0.3.1](https://img.shields.io/badge/npm-0.3.1-blue.svg)
+![npm 0.4.0](https://img.shields.io/badge/npm-0.4.0-blue.svg)
 
 **macOS system notifications for DeepSeek Harness desktop.** When an agent finishes, asks a question, requests permission, or fails, a Notification Center banner tells you — click it to jump straight back to that session instead of watching the window.
 
@@ -34,7 +34,7 @@ The title defaults to the session title (falling back to the project directory n
 
 ## Install & first use
 
-Requirements: macOS, DeepSeek Harness desktop 0.4.x (`^0.4.0-alpha.1`, adaptation baseline `0.4.0-alpha.1`), installed into the `desktop` profile, and `pnpm` on your PATH (`dsh plugin` forwards to `pnpm`). Always use the CLI that ships with the app — a global npm `dsh` may be older; don't mix them. Installing from source additionally needs Node.js `^24.22.3 || >=26.13.1`; prepare the local checkout with `pnpm install` and `pnpm run build` first. Older DSH 0.2 / 0.3 releases are out of scope for this change; the published npm `0.3.1` targets older DSH and does not fit DSH 0.4 — for DSH 0.4, build from this source branch.
+Requirements: macOS, DeepSeek Harness desktop 0.4.x (`^0.4.0-alpha.1`, adaptation baseline `0.4.0-alpha.1`), installed into the `desktop` profile, and `pnpm` on your PATH (`dsh plugin` forwards to `pnpm`). Always use the CLI that ships with the app — a global npm `dsh` may be older; don't mix them. Installing from source additionally needs Node.js `^24.22.3 || >=26.13.1`; prepare the local checkout with `pnpm install` and `pnpm run build` first. Older DSH 0.2 / 0.3 releases are out of scope for this change; users on those releases can keep using npm `0.3.1`.
 
 **Recommended: install from source** to get the current repository code:
 
@@ -48,7 +48,7 @@ pnpm run build
   plugin --profile desktop add link:"$PWD"
 ```
 
-After changing source code, re-run `pnpm run build` and restart the app completely. The published npm `0.3.1` is only for older DSH — do not use it with DSH 0.4; install DSH 0.4 from source (this source branch) as above:
+After changing source code, re-run `pnpm run build` and restart the app completely. You can also install the published npm `0.4.0` directly:
 
 ```bash
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \
