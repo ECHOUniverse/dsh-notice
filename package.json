@@ -1,6 +1,6 @@
 {
   "name": "@hanxu131/dsh-notice",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "macOS system notifications for DeepSeek Harness agent events (completion, question, approval, error), delivered by a two-half DSH plugin",
   "icon": "icon.svg",
   "type": "module",
@@ -45,8 +45,8 @@
     "desktop"
   ],
   "engines": {
-    "node": "^22.19.0 || >=24",
-    "dsh": ">=0.2.1-rc.1 <0.4.0-0"
+    "node": "^24.22.3 || >=26.13.1",
+    "dsh": "^0.4.0-alpha.1"
   },
   "publishConfig": {
     "access": "public",
@@ -68,12 +68,12 @@
     "prepublishOnly": "npm run typecheck && npm test"
   },
   "peerDependencies": {
-    "@deepseek-ai/cordis": "^4.0.1",
-    "@deepseek-ai/schemastery": "^3.18.1"
+    "@deepseek-ai/cordis": "^4.2.2-alpha.3",
+    "@deepseek-ai/schemastery": "^3.20.2-alpha.3"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.0.5",
-    "@deepseek-ai/schemastery": "3.18.5",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3",
+    "@deepseek-ai/schemastery": "3.20.2-alpha.3",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0"
   }

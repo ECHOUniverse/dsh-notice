@@ -4,7 +4,7 @@
 
 [![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
-![DeepSeek Harness](https://img.shields.io/badge/DSH-%3E%3D0.2.1--rc.1%20%3C0.4.0--0-4B6EF5)
+![DeepSeek Harness](https://img.shields.io/badge/DSH-%5E0.4.0--alpha.1-4B6EF5)
 ![npm 0.3.1](https://img.shields.io/badge/npm-0.3.1-blue.svg)
 
 **DeepSeek Harness 桌面版的 macOS 通知插件。** Agent 完成、向你提问、请求权限或运行失败时，系统通知中心横幅提醒你；点击横幅就能回到对应会话，不必一直盯着窗口。
@@ -34,7 +34,7 @@
 
 ## 安装与首次使用
 
-要求：macOS、DeepSeek Harness 桌面版 `>=0.2.1-rc.1 <0.4.0-0`（历史上在 `0.2.2-rc.2` 验证过）、装进 `desktop` profile、`pnpm` 可用（`dsh plugin` 会转发给 `pnpm`）。必须用 App 自带的 CLI，全局 npm 的 `dsh` 可能更旧、不要混用。源码安装还需 Node.js `^22.19.0 || >=24`，并先用 `pnpm install` 与 `pnpm run build` 准备本地 checkout。
+要求：macOS、DeepSeek Harness 桌面版 0.4.x（`^0.4.0-alpha.1`，适配基线 `0.4.0-alpha.1`）、装进 `desktop` profile、`pnpm` 可用（`dsh plugin` 会转发给 `pnpm`）。必须用 App 自带的 CLI，全局 npm 的 `dsh` 可能更旧、不要混用。源码安装还需 Node.js `^24.22.3 || >=26.13.1`，并先用 `pnpm install` 与 `pnpm run build` 准备本地 checkout。旧版 DSH 0.2 / 0.3 不在本次支持范围；已发布的 npm `0.3.1` 面向旧版 DSH、不适配 DSH 0.4，配 DSH 0.4 时应从本源码分支构建使用。
 
 **推荐：从源码安装**——拿到的是当前仓库代码：
 
@@ -48,7 +48,7 @@ pnpm run build
   plugin --profile desktop add link:"$PWD"
 ```
 
-源码改动后需重新运行 `pnpm run build` 并完全重启 App。已发布的 npm `0.3.1` 也是可选路径：
+源码改动后需重新运行 `pnpm run build` 并完全重启 App。已发布的 npm `0.3.1` 只适用于旧版 DSH，不要用它配 DSH 0.4；DSH 0.4 应按上面的源码方式（本源码分支构建）安装：
 
 ```bash
 "/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh" \

@@ -21,7 +21,7 @@ test('package manifest declares both halves and the DSH ranges', async () => {
   assert.equal(pkg.exports['./cordis.patch.yml'], './cordis.patch.yml')
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(pkg.dsh.client.platform, 'web')
-  assert.equal(pkg.engines.dsh, '>=0.2.1-rc.1 <0.4.0-0')
+  assert.equal(pkg.engines.dsh, '^0.4.0-alpha.1')
   assert.ok(pkg.scripts.build.includes('build-client.mjs'))
 })
 
@@ -110,14 +110,15 @@ test('profile patch inserts the notice row with the default configuration', asyn
 })
 
 test('client inject declares the nested sessionStatus service it reads', () => {
-  // DSH 0.2.3-alpha.2 resolves nested services from the plugin's own Cordis
-  // inject list, so reading `ctx.uiSession.sessionStatus` requires both names.
-  // See the installed guide docs/upgrade-guide/v0.2.2-rc.2/session-status-package/guide.zh.md:24-27.
+  // DSH 0.4 upgrade guide: the associated service key changed from
+  // `uiSession.sessionStatus` to `uiSession:sessionStatus`, while the
+  // property access `ctx.uiSession.sessionStatus` is unchanged.
   const { module } = loadClient()
   const inject = [...module.inject]
   assert.ok(inject.includes('uiSession'), 'uiSession itself is still required')
   assert.ok(
-    inject.includes('uiSession.sessionStatus'),
-    'the bundle reads ctx.uiSession.sessionStatus (src/client.js:943 and :2003), so the nested service must be injected',
+    inject.includes('uiSession:sessionStatus'),
+    'the bundle reads ctx.uiSession.sessionStatus, so the DSH 0.4 associated service key must be injected',
   )
+  assert.ok(!inject.includes('uiSession.sessionStatus'), 'the pre-0.4 dotted associated service key is no longer used')
 })

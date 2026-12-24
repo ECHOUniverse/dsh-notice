@@ -6,6 +6,8 @@
 
 ## 本地开发
 
+工具链要求：Node.js `^24.22.3 || >=26.13.1`（与 DSH 0.4 自带 Node 24.22.3 对齐）；本插件适配 DSH 0.4.x（`^0.4.0-alpha.1`），当前适配基线为 `0.4.0-alpha.1`。
+
 ```bash
 pnpm install
 pnpm run build      # tsc（宿主半）+ 原样复制客户端半

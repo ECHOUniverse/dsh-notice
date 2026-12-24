@@ -6,6 +6,8 @@ English | [简体中文](development.md)
 
 ## Local development
 
+Toolchain: Node.js `^24.22.3 || >=26.13.1` (aligned with DSH 0.4's bundled Node 24.22.3); this plugin targets DSH 0.4.x (`^0.4.0-alpha.1`), with `0.4.0-alpha.1` as the current adaptation baseline.
+
 ```bash
 pnpm install
 pnpm run build      # tsc (host half) + copies the client half verbatim
