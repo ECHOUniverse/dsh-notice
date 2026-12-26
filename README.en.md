@@ -2,7 +2,7 @@
 
 English | [简体中文](README.md)
 
-[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+[![License: MITNC-1.1](https://img.shields.io/badge/License-MITNC--1.1-red.svg)](LICENSE)
 ![Platform: macOS](https://img.shields.io/badge/platform-macOS-lightgrey.svg)
 ![DeepSeek Harness](https://img.shields.io/badge/DSH-%5E0.4.0--alpha.1-4B6EF5)
 ![npm 0.4.0](https://img.shields.io/badge/npm-0.4.0-blue.svg)
@@ -120,4 +120,4 @@ File an issue at [Issues](https://github.com/ECHOUniverse/dsh-notice/issues) if 
 
 ## License
 
-[MITNC-1.0](LICENSE)
+[MITNC-1.1](LICENSE)
