@@ -27,7 +27,7 @@ The client half is a hand-written classic script (the `window.__ModuleLoader__.l
 
 ## Contributing
 
-- Issues and pull requests are welcome at <https://github.com/ECHOUniverse/dsh-notice/issues>.
+- Issues and pull requests are welcome at <https://github.com/ekolyn/dsh-notice/issues>.
 - Run `pnpm run typecheck` and `pnpm test` before changing anything.
 
 ## Manual acceptance checklist (real desktop install)

@@ -27,7 +27,7 @@ pnpm run typecheck
 
 ## 贡献
 
-- 欢迎提交 Issue 与 PR：<https://github.com/ECHOUniverse/dsh-notice/issues>
+- 欢迎提交 Issue 与 PR：<https://github.com/ekolyn/dsh-notice/issues>
 - 改动前先跑 `pnpm run typecheck` 与 `pnpm test`。
 
 ## 真机验收清单

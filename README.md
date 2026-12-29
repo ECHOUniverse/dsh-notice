@@ -39,7 +39,7 @@
 **推荐：从源码安装**——拿到的是当前仓库代码：
 
 ```bash
-git clone https://github.com/ECHOUniverse/dsh-notice.git
+git clone https://github.com/ekolyn/dsh-notice.git
 cd dsh-notice
 pnpm install
 pnpm run build
@@ -103,7 +103,7 @@ pnpm run build
 | 「插件」页看不到插件 | 完全退出并重启 App 后再看；必要时核对 profile 的 `package.json` 与 `node_modules` 软链。 |
 | 点击通知不跳转 | 目标会话可能已归档、不存在或导航不可用，此时只会把窗口带到前台，不弹错误。 |
 
-更多问题可到 [Issues](https://github.com/ECHOUniverse/dsh-notice/issues) 反馈。
+更多问题可到 [Issues](https://github.com/ekolyn/dsh-notice/issues) 反馈。
 
 ## 更多文档
 

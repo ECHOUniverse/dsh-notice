@@ -39,7 +39,7 @@ Requirements: macOS, DeepSeek Harness desktop 0.4.x (`^0.4.0-alpha.1`, adaptatio
 **Recommended: install from source** to get the current repository code:
 
 ```bash
-git clone https://github.com/ECHOUniverse/dsh-notice.git
+git clone https://github.com/ekolyn/dsh-notice.git
 cd dsh-notice
 pnpm install
 pnpm run build
@@ -103,7 +103,7 @@ All eight settings apply immediately on save — no plugin or app restart. The s
 | Missing from the Plugins page | Quit completely and reopen, then look again; if needed check the profile's `package.json` and `node_modules` symlink. |
 | Clicking doesn't navigate | The session may be archived, gone, or navigation unavailable — the window is only brought forward, with no error dialog. |
 
-File an issue at [Issues](https://github.com/ECHOUniverse/dsh-notice/issues) if none of that helps.
+File an issue at [Issues](https://github.com/ekolyn/dsh-notice/issues) if none of that helps.
 
 ## More docs
 

@@ -28,13 +28,13 @@
   ],
   "license": "SEE LICENSE IN LICENSE",
   "author": "hanxu131",
-  "homepage": "https://github.com/ECHOUniverse/dsh-notice#readme",
+  "homepage": "https://github.com/ekolyn/dsh-notice#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ECHOUniverse/dsh-notice.git"
+    "url": "git+https://github.com/ekolyn/dsh-notice.git"
   },
   "bugs": {
-    "url": "https://github.com/ECHOUniverse/dsh-notice/issues"
+    "url": "https://github.com/ekolyn/dsh-notice/issues"
   },
   "keywords": [
     "dsh",
